@@ -84,16 +84,16 @@ Only a random installation ID and the app version, sent to `analytics.rosekeys.s
 
 </details>
 
-## Çalışmıyorsa
+## If Rose does not work
 
-1. `Win + R` tuşlarına bas ve sırayla `%temp%`, `temp`, `recent` yazıp Enter'a bas. Açılan klasörlerdeki dosyaları sil.
-2. Geri Dönüşüm Kutusu'nu boşalt.
-3. Önceki Rose kurulumunu tamamen sil.
-4. Rose'u tekrar çalıştır. İyi oyunlar!
+1. Press `Win + R`, then type and run `%temp%`, `temp` and `recent` one by one. Delete the files in each folder.
+2. Empty the Recycle Bin.
+3. Remove the previous Rose installation completely.
+4. Run Rose again. Good luck in your games!
 
-Bunlar da olmuyorsa: kaynak kodu (src) indir, klasörde komut istemini (cmd) aç ve `python main.py` yaz.
+If it still does not work: download the source (src), open a command prompt (cmd) in the folder and run `python main.py`.
 
-Sorun yaşarsan [Discord](https://discord.gg/ZZUEjeKpkM) sunucusuna gel.
+If you have a problem, join the [Discord](https://discord.gg/ZZUEjeKpkM) server.
 
 ## Contributing
 
