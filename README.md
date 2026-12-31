@@ -6,12 +6,12 @@
 
 **Every League of Legends skin, right from champion select.**
 
-[![Installer](https://img.shields.io/badge/Installer-Windows-32A832)](https://github.com/Alban1911/Rose/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Alban1911/Rose/total?color=32A832&label=Downloads&cacheSeconds=86400)](https://github.com/Alban1911/Rose/releases/latest) [![Discord](https://img.shields.io/discord/1490473857075642621?color=32A832&logo=discord&logoColor=white&label=Discord)](https://discord.com/invite/roseskins) [![Ko-Fi](https://img.shields.io/badge/KoFi-Donate-C03030?logo=ko-fi&logoColor=white)](https://ko-fi.com/roseapp) [![License](https://img.shields.io/badge/License-MIT-C03030)](LICENSE)
+[![Release](https://img.shields.io/badge/Release-Download-32A832)](https://github.com/4ssemblygod/rose-wrk-src/releases) [![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white)](https://discord.gg/ZZUEjeKpkM) [![License](https://img.shields.io/badge/License-MIT-C03030)](LICENSE)
 
 </div>
 
 > [!CAUTION]
-> `roseskin.xyz` has nothing to do with Rose, and **its download contains malware**. If you installed anything from it, reinstall Windows. Rose is only distributed through [GitHub Releases](https://github.com/Alban1911/Rose/releases/latest).
+> `roseskin.xyz` has nothing to do with Rose, and **its download contains malware**. If you installed anything from it, reinstall Windows. Rose is only distributed through [GitHub Releases](https://github.com/4ssemblygod/rose-wrk-src/releases).
 
 Rose is a free, open-source skin changer. It sits in the system tray, adds its menus to the League client, and applies the skin you hover in champion select when the game loads. Only you see the skin (and your friends, with Party Mode), and gameplay doesn't change: Rose gives **no competitive advantage**.
 
@@ -26,7 +26,7 @@ Rose is a free, open-source skin changer. It sits in the system tray, adds its m
 
 ## Install
 
-1. Download and run the [**latest Rose installer**](https://github.com/Alban1911/Rose/releases/latest).
+1. Download and run [**Rose.exe**](https://github.com/4ssemblygod/rose-wrk-src/releases).
 2. Start Rose, then hover a skin in champion select.
 
 Nothing else to install.
@@ -71,7 +71,7 @@ A custom mod is fitted to the game's files once, when you add it. After a new ga
 
 <br>
 
-Open the **Troubleshooting** panel in Rose's settings, or right-click the tray icon and choose **Diagnose Rose startup**. See [docs/troubleshooting.md](docs/troubleshooting.md) for the diagnostic report and for recovering an interrupted update, and ask on [Discord](https://discord.com/invite/roseskins) if you're stuck.
+Open the **Troubleshooting** panel in Rose's settings, or right-click the tray icon and choose **Diagnose Rose startup**. See [docs/troubleshooting.md](docs/troubleshooting.md) for the diagnostic report and for recovering an interrupted update, and ask on [Discord](https://discord.gg/ZZUEjeKpkM) if you're stuck.
 
 </details>
 
@@ -83,6 +83,17 @@ Open the **Troubleshooting** panel in Rose's settings, or right-click the tray i
 Only a random installation ID and the app version, sent to `analytics.rosekeys.site` at startup, every 15 minutes while Rose runs, and when it closes. The ID is not tied to your hardware or account. Builds from source can turn it off with `ANALYTICS_ENABLED = False` in `config.py`.
 
 </details>
+
+## Çalışmıyorsa
+
+1. `Win + R` tuşlarına bas ve sırayla `%temp%`, `temp`, `recent` yazıp Enter'a bas. Açılan klasörlerdeki dosyaları sil.
+2. Geri Dönüşüm Kutusu'nu boşalt.
+3. Önceki Rose kurulumunu tamamen sil.
+4. Rose'u tekrar çalıştır. İyi oyunlar!
+
+Bunlar da olmuyorsa: kaynak kodu (src) indir, klasörde komut istemini (cmd) aç ve `python main.py` yaz.
+
+Sorun yaşarsan [Discord](https://discord.gg/ZZUEjeKpkM) sunucusuna gel.
 
 ## Contributing
 
@@ -99,7 +110,7 @@ Rose is not endorsed by or affiliated with Riot Games. Riot Games and all relate
 <div align="center">
 <br>
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/roseapp)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white)](https://discord.gg/ZZUEjeKpkM)
 
 **Rose** · *League, unlocked.*
 
