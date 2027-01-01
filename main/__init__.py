@@ -43,7 +43,15 @@ from state import AppStatus
 from utils.core.logging import get_logger, log_success
 from utils.core.issue_reporter import report_issue
 from utils.threading.thread_manager import ThreadManager, create_daemon_thread
-from config import APP_VERSION, MAIN_LOOP_FORCE_QUIT_TIMEOUT_S, get_config_option, set_config_option
+from config import (
+    APP_VERSION,
+    MAIN_LOOP_FORCE_QUIT_TIMEOUT_S,
+    ROSE_DISABLE_BRIDGE,
+    ROSE_DISABLE_PENGU,
+    ROSE_DISABLE_WAD_BACKEND,
+    get_config_option,
+    set_config_option,
+)
 from injection.config.config_manager import ConfigManager
 from injection.game.game_detector import GameDetector
 from injection.mods.mod_facts import remove_unpacked_leftovers
@@ -92,6 +100,7 @@ def _warn_pengu_injection_failed(client_pid: int) -> None:
     """Pengu Loader was activated, but the client checked once the LCU was up
     has no Pengu module and Rose's plugin never reached the bridge
     (utils.integration.startup_verifier). Called on the verifier's thread."""
+    import os
     log = get_logger()
     report_issue(
         "PENGU_INJECTION_FAILED",
@@ -100,6 +109,12 @@ def _warn_pengu_injection_failed(client_pid: int) -> None:
         details={"client_pid": client_pid},
         hint="Right-click Rose in the system tray and choose Diagnose Rose startup.",
     )
+    if os.environ.get("ROSE_SUPPRESS_INJECTION_MSGBOX", "").strip().lower() in ("1", "true", "yes"):
+        log.warning(
+            "[Pengu] ROSE_SUPPRESS_INJECTION_MSGBOX=1: suppressed injection failure MessageBoxW (client_pid=%s)",
+            client_pid,
+        )
+        return
     if sys.platform != "win32":
         return
 
@@ -171,8 +186,8 @@ def _setup_pengu_and_injection(lcu, injection_manager, activate_pengu: bool = Tr
     if not paths_verified:
         log.warning("Could not verify paths in config.ini, continuing anyway")
 
-    # Set client path in Pengu Loader and activate (skip on reconnection)
-    if activate_pengu:
+    # Set client path in Pengu Loader and activate (skip on reconnection or when disabled)
+    if activate_pengu and not ROSE_DISABLE_PENGU:
         log.info("Setting client path in Pengu Loader and activating...")
         if not pengu_loader.activate_on_start(str(client_path)):
             _warn_pengu_activation_failed()
@@ -262,6 +277,12 @@ def _schedule_restart() -> bool:
 def _restore_game_files_left_patched() -> None:
     """Rose runs alone now: put back the game's own bytes a Rose that was killed
     or crashed left patched (WadAlignBackend.recover_at_startup)."""
+    if ROSE_DISABLE_WAD_BACKEND:
+        log.warning(
+            "[ISOLATION] Skipping startup WAD restore (ROSE_DISABLE_WAD_BACKEND=1); "
+            "ensure game files are already clean before testing."
+        )
+        return
     try:
         from injection.core.backend import WadAlignBackend
         WadAlignBackend.recover_at_startup()
@@ -272,6 +293,8 @@ def _restore_game_files_left_patched() -> None:
 def _remove_unpacked_mods_while_alone() -> None:
     """Remove the .modpkg copies earlier reads left unpacked: Rose runs alone
     now and nothing has read a mod yet, so none is being unpacked."""
+    if ROSE_DISABLE_WAD_BACKEND:
+        return
     remove_unpacked_leftovers()
 
 
@@ -287,7 +310,8 @@ def run_league_unlock(args: Optional[argparse.Namespace] = None,
 
     # Safety net: recover a previous session before startup. If League still owns
     # the loaded module, cleanup_if_dirty adopts the active session instead.
-    pengu_loader.cleanup_if_dirty()
+    if not ROSE_DISABLE_PENGU:
+        pengu_loader.cleanup_if_dirty()
 
     # Parse arguments if they were not provided
     if args is None:
@@ -312,7 +336,8 @@ def run_league_unlock(args: Optional[argparse.Namespace] = None,
     # Mods an earlier Rose stored as folders become archives, as Rose stores
     # them now. Before anything else starts: no injection, import or mod list
     # may touch a folder while it is converted
-    convert_stored_mods(tray_manager)
+    if not ROSE_DISABLE_WAD_BACKEND:
+        convert_stored_mods(tray_manager)
 
     # Initialize core components
     lcu, skin_scraper, state, injection_manager = initialize_core_components(args, injection_threshold)
@@ -423,28 +448,44 @@ def run_league_unlock(args: Optional[argparse.Namespace] = None,
     # Activate Pengu now rather than once a client runs: a client started after
     # Rose then loads the plugins itself instead of starting without them and
     # waiting for a restart. A running client is restarted (the bridge is up).
-    log.info("Activating Pengu Loader...")
-    pengu_active = pengu_loader.activate_on_start(get_config_option("General", "clientPath"))
-    if not pengu_active:
-        log.warning("Pengu Loader could not be activated yet; retrying once the client is up")
+    if ROSE_DISABLE_PENGU:
+        log.info("[ISOLATION] ROSE_DISABLE_PENGU=1: Pengu Loader activation skipped")
+        pengu_active = False
+    else:
+        log.info("Activating Pengu Loader...")
+        pengu_active = pengu_loader.activate_on_start(get_config_option("General", "clientPath"))
+        if not pengu_active:
+            log.warning("Pengu Loader could not be activated yet; retrying once the client is up")
 
     # Wait for WebSocket status to be active before setting up the injection system
     log.info("Waiting for WebSocket status to be active...")
-    while not t_ws.connection.is_connected:
-        time.sleep(0.1)
+    connected_event = getattr(t_ws.connection, "connected_event", None)
+    while not t_ws.connection.is_connected and not state.stop:
+        if connected_event is not None:
+            connected_event.wait(timeout=0.1)
+        else:
+            time.sleep(0.1)
+
+    if state.stop:
+        perform_cleanup(state, thread_manager, tray_manager, injection_manager)
+        return
 
     log.info("WebSocket status is active, proceeding with Pengu Loader and injection system setup")
 
     # A restart the client refused while it was still starting goes through now
-    pengu_loader.retry_deferred_restart()
+    if not ROSE_DISABLE_PENGU:
+        pengu_loader.retry_deferred_restart()
 
     # Setup Pengu Loader and injection system (LCU is already connected when WebSocket is active)
     _setup_pengu_and_injection(lcu, injection_manager, activate_pengu=not pengu_active)
 
-    from utils.integration.startup_verifier import StartupInjectionVerifier
-    verifier = StartupInjectionVerifier(lcu, state, t_ui.websocket_server, _warn_pengu_injection_failed)
-    thread_manager.register("Startup injection verifier", verifier, stop_method=verifier.stop)
-    verifier.start()
+    if ROSE_DISABLE_PENGU or ROSE_DISABLE_BRIDGE or t_ui is None:
+        log.info("[ISOLATION] StartupInjectionVerifier skipped (Pengu or Bridge disabled)")
+    else:
+        from utils.integration.startup_verifier import StartupInjectionVerifier
+        verifier = StartupInjectionVerifier(lcu, state, t_ui.websocket_server, _warn_pengu_injection_failed)
+        thread_manager.register("Startup injection verifier", verifier, stop_method=verifier.stop)
+        verifier.start()
     
     # Run main loop
     try:

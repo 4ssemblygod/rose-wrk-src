@@ -84,12 +84,14 @@ class LCUMonitorThread(threading.Thread):
                     # WebSocket is up: at lockfile time the client refuses the
                     # restart. The first connection is handled by startup.
                     if self._initial_ws_done and not self.state.stop:
-                        from utils.integration import pengu_loader
-                        threading.Thread(
-                            target=pengu_loader.ensure_active_for_client,
-                            name="PenguLoaderCheck",
-                            daemon=True,
-                        ).start()
+                        from config import ROSE_DISABLE_PENGU
+                        if not ROSE_DISABLE_PENGU:
+                            from utils.integration import pengu_loader
+                            threading.Thread(
+                                target=pengu_loader.ensure_active_for_client,
+                                name="PenguLoaderCheck",
+                                daemon=True,
+                            ).start()
 
                     # Brief wait for LCU API to stabilize after WebSocket connects
                     time.sleep(1.0)

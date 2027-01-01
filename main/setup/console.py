@@ -13,6 +13,8 @@ import time
 
 from config import WINDOWS_DPI_AWARENESS_SYSTEM, CONSOLE_BUFFER_CLEAR_INTERVAL_S
 
+_CONSOLE_STOP_EVENT = threading.Event()
+
 
 def setup_console() -> None:
     """Setup console for Windows (DPI awareness, allocation, buffer)"""
@@ -108,8 +110,8 @@ def start_console_buffer_manager() -> None:
             except (OSError, AttributeError):
                 has_console_handle = False
             
-            while True:
-                time.sleep(CONSOLE_BUFFER_CLEAR_INTERVAL_S)
+            idle_interval = max(CONSOLE_BUFFER_CLEAR_INTERVAL_S, 2.0)
+            while not _CONSOLE_STOP_EVENT.wait(idle_interval):
                 
                 # Clear any pending console input
                 try:
@@ -154,12 +156,14 @@ def start_console_buffer_manager() -> None:
         except (ImportError, OSError):
             pass  # Thread will exit silently if it fails
     
+    _CONSOLE_STOP_EVENT.clear()
     _console_thread = threading.Thread(target=_console_buffer_manager, daemon=True, name="ConsoleBufferManager")
     _console_thread.start()
 
 
 def cleanup_console() -> None:
     """Clean up console if we allocated one"""
+    _CONSOLE_STOP_EVENT.set()
     if sys.platform == "win32":
         try:
             console_hwnd = ctypes.windll.kernel32.GetConsoleWindow()

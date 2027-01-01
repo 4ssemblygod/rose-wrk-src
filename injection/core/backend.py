@@ -505,8 +505,21 @@ class WadAlignBackend:
         # needs_refresh's answers, by (file, size, time)
         self._refresh_memo: Dict[Tuple, bool] = {}
         if self.final_dir is not None:
-            # Parsing Global.wad.client's table is most of a first build: do it now
-            threading.Thread(target=self._warm_up, daemon=True, name="WadAlignWarmUp").start()
+            # Defer Global.wad.client warm-up and object indexing until an injection/prep is actually requested
+            self._warmed_up = False
+        else:
+            self._warmed_up = True
+        self._warm_up_lock = threading.Lock()
+
+    def ensure_warmed_up(self) -> None:
+        """Start background Global.wad.client warm-up once, on demand."""
+        if self._closing or self.final_dir is None:
+            return
+        with self._warm_up_lock:
+            if self._warmed_up:
+                return
+            self._warmed_up = True
+        threading.Thread(target=self._warm_up, daemon=True, name="WadAlignWarmUp").start()
 
     @property
     def final_dir(self) -> Optional[Path]:
@@ -548,6 +561,7 @@ class WadAlignBackend:
         stop_callback=None,
         timeout: int = 120,
     ) -> bool:
+        self.ensure_warmed_up()
         """Apply the prepared skin packages to the game. True when the patch is written."""
         # The injection's thread makes hundreds of short file calls; each one
         # hands Python's interpreter lock over, and a thread still computing (a
@@ -746,6 +760,7 @@ class WadAlignBackend:
 
         Only the latest call is built: a newer selection replaces one that waits.
         """
+        self.ensure_warmed_up()
         with self._prepare_wake:
             self._prepare_wanted = packages
             # A build under way for another selection stops now: it would hold
@@ -868,6 +883,8 @@ class WadAlignBackend:
         a patch is applied; the next call goes on."""
         if self.final_dir is None or self._closing:
             return
+        if start:
+            self.ensure_warmed_up()
         with self._plan_lock:
             self._plan_queue += [Path(p) for p in packages if Path(p) not in self._plan_queue]
             self._start_planning()
@@ -884,6 +901,8 @@ class WadAlignBackend:
         noted: nothing is built at startup."""
         if self.final_dir is None or self._closing:
             return
+        if start:
+            self.ensure_warmed_up()
         with self._plan_lock:
             self._base_wanted = packages
             if start:

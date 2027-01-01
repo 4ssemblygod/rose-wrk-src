@@ -6,7 +6,7 @@ Main entry point for injection functionality
 """
 
 # Re-export main classes for backward compatibility
-from .core.manager import InjectionManager
+from .core.manager import InjectionManager, NoOpInjectionManager
 from .core.injector import SkinInjector
 
 # Re-export subpackage classes for convenience
@@ -19,6 +19,7 @@ from .core.backend import WadAlignBackend
 
 __all__ = [
     'InjectionManager',
+    'NoOpInjectionManager',
     'SkinInjector',
     'GameDetector',
     'ConfigManager',

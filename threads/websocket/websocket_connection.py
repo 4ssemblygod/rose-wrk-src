@@ -210,7 +210,7 @@ class WebSocketConnection:
     def stop(self):
         """Stop the WebSocket connection"""
         self._stop_event.set()
-        self._client_watch.wake()
+        self._client_watch.close()
         if self.ws:
             try:
                 self.ws.close()

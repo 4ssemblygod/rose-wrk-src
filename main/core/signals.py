@@ -43,6 +43,11 @@ def force_quit_handler():
     
     print("\nForce quit initiated...")
     try:
+        from .cleanup import log_alive_thread_stacks
+        log_alive_thread_stacks("force_quit_handler")
+    except Exception:
+        pass
+    try:
         pengu_loader.deactivate_on_exit()
     except Exception:
         log.warning("Failed to deactivate Pengu Loader during shutdown", exc_info=True)

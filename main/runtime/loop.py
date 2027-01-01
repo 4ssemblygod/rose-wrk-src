@@ -10,7 +10,13 @@ from typing import Any
 from state import SharedState
 from lcu import LCUSkinScraper
 from utils.core.logging import get_logger, log_section
-from config import MAIN_LOOP_SLEEP, MAIN_LOOP_IDLE_SLEEP, MAIN_LOOP_STALL_THRESHOLD_S, CHROMA_PANEL_PROCESSING_THRESHOLD_S
+from config import (
+    MAIN_LOOP_SLEEP,
+    MAIN_LOOP_IDLE_SLEEP,
+    MAIN_LOOP_INGAME_SLEEP,
+    MAIN_LOOP_STALL_THRESHOLD_S,
+    CHROMA_PANEL_PROCESSING_THRESHOLD_S,
+)
 
 log = get_logger()
 
@@ -80,7 +86,11 @@ def _compute_main_loop_sleep(state: SharedState, ui_activity: bool) -> float:
         or state.chroma_panel_open
         or state.pending_chroma_selection
     )
-    return MAIN_LOOP_SLEEP if fast_loop else MAIN_LOOP_IDLE_SLEEP
+    if fast_loop:
+        return MAIN_LOOP_SLEEP
+    if getattr(state, "phase", None) in ("InProgress", "GameStart"):
+        return MAIN_LOOP_INGAME_SLEEP
+    return MAIN_LOOP_IDLE_SLEEP
 
 
 def _process_ui_updates(state: SharedState, skin_scraper: LCUSkinScraper) -> bool:
@@ -234,8 +244,8 @@ def _process_ui_updates(state: SharedState, skin_scraper: LCUSkinScraper) -> boo
             if chroma_elapsed > CHROMA_PANEL_PROCESSING_THRESHOLD_S:
                 log.warning(f"[WATCHDOG] Chroma panel processing took {chroma_elapsed:.2f}s")
 
-    # Check for resolution changes and update UI components
-    if user_interface.is_ui_initialized():
+    # Check for resolution changes and update UI components (skip mid-game)
+    if getattr(state, "phase", None) != "InProgress" and user_interface.is_ui_initialized():
         user_interface.check_resolution_and_update()
 
     return ui_activity

@@ -9,7 +9,13 @@ from pengu import PenguSkinMonitorThread
 from analytics import AnalyticsThread
 from utils.threading.thread_manager import ThreadManager
 from utils.core.logging import get_logger
-from config import PHASE_POLL_INTERVAL_DEFAULT, WS_PING_TIMEOUT_DEFAULT
+from config import (
+    ANALYTICS_ENABLED,
+    PHASE_POLL_INTERVAL_DEFAULT,
+    ROSE_DISABLE_ANALYTICS,
+    ROSE_DISABLE_BRIDGE,
+    WS_PING_TIMEOUT_DEFAULT,
+)
 
 log = get_logger()
 
@@ -29,9 +35,14 @@ def initialize_threads(lcu, state, args, injection_manager, skin_scraper, app_st
                          log_transitions=False, injection_manager=injection_manager, skin_scraper=skin_scraper, db=None)
     thread_manager.register("Phase", t_phase)
     
-    t_ui = PenguSkinMonitorThread(state, lcu, skin_scraper=skin_scraper, injection_manager=injection_manager)
-    state.ui_skin_thread = t_ui  # Store reference for access during champion exchange
-    thread_manager.register("Pengu Skin Monitor", t_ui, stop_method=t_ui.stop)
+    if ROSE_DISABLE_BRIDGE:
+        log.info("[ISOLATION] ROSE_DISABLE_BRIDGE=1: PenguSkinMonitor bridge disabled")
+        t_ui = None
+        state.ui_skin_thread = None
+    else:
+        t_ui = PenguSkinMonitorThread(state, lcu, skin_scraper=skin_scraper, injection_manager=injection_manager)
+        state.ui_skin_thread = t_ui  # Store reference for access during champion exchange
+        thread_manager.register("Pengu Skin Monitor", t_ui, stop_method=t_ui.stop)
     
     t_ws = WSEventThread(lcu, state, ping_interval=args.ws_ping,
                         ping_timeout=WS_PING_TIMEOUT_DEFAULT, timer_hz=args.timer_hz,
@@ -67,8 +78,11 @@ def initialize_threads(lcu, state, args, injection_manager, skin_scraper, app_st
     thread_manager.register("LCU Monitor", t_lcu_monitor)
     
     # Initialize analytics thread
-    t_analytics = AnalyticsThread(state)
-    thread_manager.register("Analytics", t_analytics, stop_method=t_analytics.stop)
+    if ROSE_DISABLE_ANALYTICS or not ANALYTICS_ENABLED:
+        log.info("[ISOLATION] Analytics thread disabled")
+    else:
+        t_analytics = AnalyticsThread(state)
+        thread_manager.register("Analytics", t_analytics, stop_method=t_analytics.stop)
     
     # Start all threads
     thread_manager.start_all()

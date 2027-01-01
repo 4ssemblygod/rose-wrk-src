@@ -5,6 +5,8 @@ Cleanup logic for application shutdown
 """
 
 import sys
+import threading
+import traceback
 
 import utils.integration.pengu_loader as pengu_loader
 from utils.core.logging import exit_now, get_logger, log_section, log_success
@@ -17,6 +19,25 @@ from .state import get_app_state
 from main.setup.console import cleanup_console
 
 log = get_logger()
+
+
+def log_alive_thread_stacks(context: str) -> None:
+    """Log stack traces for all currently alive Python threads."""
+    try:
+        frames = sys._current_frames()
+        names = {t.ident: t.name for t in threading.enumerate() if t.ident is not None}
+        current_ident = threading.get_ident()
+        lines = [f"[SHUTDOWN] Alive thread stacks ({context}):"]
+        for tid, frame in frames.items():
+            if tid == current_ident:
+                continue
+            name = names.get(tid, f"Thread-{tid}")
+            stack = "".join(traceback.format_stack(frame)).rstrip()
+            lines.append(f"--- {name} (tid={tid}) ---\n{stack}")
+        if len(lines) > 1:
+            log.warning("\n".join(lines))
+    except Exception as e:
+        log.debug(f"Could not capture alive thread stacks: {e}")
 
 
 def perform_cleanup(state: SharedState, thread_manager: ThreadManager, tray_manager: TrayManager, injection_manager=None) -> None:
@@ -62,6 +83,7 @@ def perform_cleanup(state: SharedState, thread_manager: ThreadManager, tray_mana
     # Check if any threads are still alive
     if still_alive:
         log.warning(f"Some threads did not stop: {', '.join(still_alive)}")
+        log_alive_thread_stacks("perform_cleanup")
         log.warning(f"Cleanup took {elapsed:.1f}s - forcing exit")
         
         # Clean up lock file before forced exit

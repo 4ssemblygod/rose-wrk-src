@@ -41,6 +41,8 @@ class FolderWatch:
         kernel.CreateEventW.restype = wintypes.HANDLE
         kernel.SetEvent.argtypes = [wintypes.HANDLE]
         kernel.SetEvent.restype = wintypes.BOOL
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel.CloseHandle.restype = wintypes.BOOL
         kernel.FindFirstChangeNotificationW.argtypes = [wintypes.LPCWSTR, wintypes.BOOL, wintypes.DWORD]
         kernel.FindFirstChangeNotificationW.restype = wintypes.HANDLE
         kernel.FindCloseChangeNotification.argtypes = [wintypes.HANDLE]
@@ -56,8 +58,25 @@ class FolderWatch:
 
     def wake(self) -> None:
         """End the current wait and every later one."""
-        if self._kernel is not None:
+        if self._kernel is not None and self._wake:
             self._kernel.SetEvent(self._wake)
+
+    def close(self) -> None:
+        """Release the wake event handle (idempotent)."""
+        wake = self._wake
+        self._wake = None
+        if wake and self._kernel is not None:
+            try:
+                self._kernel.SetEvent(wake)
+            except Exception:
+                pass
+            try:
+                self._kernel.CloseHandle(wake)
+            except Exception:
+                pass
+
+    def __del__(self) -> None:
+        self.close()
 
     def wait(self, folders: Iterable[Path], timeout_s: float,
              ready: Optional[Callable[[], bool]] = None) -> Optional[str]:
@@ -67,7 +86,7 @@ class FolderWatch:
         changed between the caller's last look and the watch sends no
         notification, so it is looked at there. True ends the wait (READY).
         """
-        if self._kernel is None:
+        if self._kernel is None or not self._wake:
             return None
         kernel = self._kernel
         handles = []

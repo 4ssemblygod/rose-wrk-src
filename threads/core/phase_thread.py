@@ -71,8 +71,10 @@ class PhaseThread(threading.Thread):
             if ph != self._last_raw_phase:
                 self._last_raw_phase = ph
                 if ph in ("None", "Lobby", "EndOfGame"):
-                    from utils.integration import pengu_loader
-                    pengu_loader.retry_deferred_restart()
+                    from config import ROSE_DISABLE_PENGU
+                    if not ROSE_DISABLE_PENGU:
+                        from utils.integration import pengu_loader
+                        pengu_loader.retry_deferred_restart()
                 if ph == "None":
                     # The home screen never reaches the phase handler (an
                     # unknown phase is skipped below): the shared phase is set

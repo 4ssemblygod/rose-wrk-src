@@ -175,6 +175,8 @@ def setup_logging(log_mode: str = 'customer', *, write_logs: bool = True):
             self.queue = queue.Queue(maxsize=1000)  # Limit queue size to prevent memory issues
             self.worker_thread = None
             self._stop_event = threading.Event()
+            self._drop_lock = threading.Lock()
+            self._dropped_count = 0
             self._start_worker(thread_name)
         
         def _start_worker(self, thread_name):
@@ -199,13 +201,29 @@ def setup_logging(log_mode: str = 'customer', *, write_logs: bool = True):
             """Queue the log record without blocking"""
             if self._stop_event.is_set():
                 return
-            try:
-                # Use put_nowait to never block the calling thread
-                self.queue.put_nowait(copy.copy(record))
-            except queue.Full:
-                # Queue is full - drop the message silently
-                # This prevents blocking even under extreme log load
-                pass
+            with self._drop_lock:
+                if self._dropped_count > 0:
+                    drop_record = logging.LogRecord(
+                        record.name,
+                        logging.WARNING,
+                        record.pathname,
+                        record.lineno,
+                        f"Dropped {self._dropped_count} log records",
+                        (),
+                        None,
+                    )
+                    try:
+                        self.queue.put_nowait(drop_record)
+                        self._dropped_count = 0
+                    except queue.Full:
+                        self._dropped_count += 1
+                        return
+                try:
+                    # Use put_nowait to never block the calling thread
+                    self.queue.put_nowait(copy.copy(record))
+                except queue.Full:
+                    # Queue is full - count dropped records instead of blocking
+                    self._dropped_count += 1
         
         def close(self):
             """Drain pending records for up to one second on shutdown."""

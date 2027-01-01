@@ -6,9 +6,11 @@ All arbitrary values are centralized here for easy tracking and modification
 """
 
 import io
+import os
 import shutil
 import sys
 import threading
+import time
 import logging
 from typing import TYPE_CHECKING, Optional, Tuple
 from pathlib import Path
@@ -190,6 +192,7 @@ LCU_MONITOR_INTERVAL_INGAME = 3.0  # Seconds between LCU connection checks durin
 # Main loop sleep intervals
 MAIN_LOOP_SLEEP = 0.016     # Main loop iteration sleep time (16ms for 60 FPS responsive chroma UI)
 MAIN_LOOP_IDLE_SLEEP = 0.05  # Idle main loop sleep time (50ms when no active UI/chroma work)
+MAIN_LOOP_INGAME_SLEEP = 0.5 # In-game main loop sleep time (500ms during GameStart/InProgress)
 
 
 # =============================================================================
@@ -410,6 +413,26 @@ ANALYTICS_TIMEOUT_S = 5  # Request timeout in seconds
 # True: Normal injection behavior (write skins to WAD files) ← Default, enables injection
 # False: Block WAD writes (Pengu UI active, no skins applied) ← Prevents Vanguard violation
 WAD_INJECTION_ENABLED = get_config_option("General", "wadInjectionEnabled", "true").lower() != "false"
+
+
+def is_feature_disabled(env_name: str, config_option: Optional[str] = None) -> bool:
+    """Check if a module/feature is disabled via env var or [General] config.ini."""
+    env_val = os.environ.get(env_name, "").strip().lower()
+    if env_val in ("1", "true", "yes", "on"):
+        return True
+    if env_val in ("0", "false", "no", "off"):
+        return False
+    if config_option:
+        cfg_val = (get_config_option("General", config_option, "false") or "false").strip().lower()
+        return cfg_val in ("1", "true", "yes", "on")
+    return False
+
+
+ROSE_DISABLE_WAD_BACKEND = is_feature_disabled("ROSE_DISABLE_WAD_BACKEND", "disableWadBackend")
+ROSE_DISABLE_PENGU = is_feature_disabled("ROSE_DISABLE_PENGU", "disablePengu")
+ROSE_DISABLE_BRIDGE = is_feature_disabled("ROSE_DISABLE_BRIDGE", "disableBridge")
+ROSE_DISABLE_PARTY = is_feature_disabled("ROSE_DISABLE_PARTY", "disableParty")
+ROSE_DISABLE_ANALYTICS = is_feature_disabled("ROSE_DISABLE_ANALYTICS", "disableAnalytics")
 
 # =============================================================================
 # DEFAULT ARGUMENTS

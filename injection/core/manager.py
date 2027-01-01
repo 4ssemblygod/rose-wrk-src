@@ -504,20 +504,15 @@ class InjectionManager:
             return
 
         # Prevent duplicate cleanup calls from running simultaneously
-        if self._cleanup_in_progress:
-            log.debug("[INJECT] Cleanup already in progress - skipping duplicate call")
-            return
-
-        if not self._cleanup_lock.acquire(blocking=False):
-            log.debug("[INJECT] Could not acquire cleanup lock - another cleanup in progress")
-            return
-
-        self._cleanup_in_progress = True
-        self._cleanup_lock.release()
+        with self._cleanup_lock:
+            if self._cleanup_in_progress:
+                log.debug("[INJECT] Cleanup already in progress - skipping duplicate call")
+                return
+            self._cleanup_in_progress = True
 
         def cleanup_thread():
             try:
-                log.debug("[INJECT] Cleanup thread started (timeout: 30s)")
+                log.debug("[INJECT] Cleanup thread started")
                 self.injector.restore_game_files()
                 log.info("[INJECT] Cleanup thread completed successfully")
             except Exception as e:
@@ -528,14 +523,12 @@ class InjectionManager:
                 log.debug("[INJECT] Cleanup thread finished - flag reset")
 
         cleanup = threading.Thread(target=cleanup_thread, daemon=True, name="CleanupThread")
-        cleanup.start()
-        
-        # Wait with timeout to prevent indefinite blocking
-        cleanup.join(timeout=30.0)
-        if cleanup.is_alive():
-            log.warning("[INJECT] Cleanup thread exceeded 30s timeout - continuing anyway (thread still running)")
-        else:
-            log.debug("[INJECT] Cleanup thread terminated cleanly")
+        try:
+            cleanup.start()
+        except Exception:
+            with self._cleanup_lock:
+                self._cleanup_in_progress = False
+            raise
 
     def stop_injection_by_user(self):
         """Stop the injection so the game can start without mods"""
@@ -582,3 +575,76 @@ class InjectionManager:
             injection_dir = Path(__file__).parent.parent
 
         return injection_dir
+
+
+class NoOpInjectionManager:
+    """Drop-in no-op replacement for InjectionManager when WAD backend is disabled."""
+
+    def __init__(self, mods_dir: Path = None, zips_dir: Path = None, game_dir: Optional[Path] = None, shared_state=None):
+        self.mods_dir = mods_dir
+        self.zips_dir = zips_dir
+        self.game_dir = game_dir
+        self.shared_state = shared_state
+        self.injector = None
+        self.last_skin_name = None
+        self.last_injection_time = 0.0
+        self.injection_lock = threading.Lock()
+        self._initialized = False
+        self.current_champion = None
+        self._injection_in_progress = False
+        self._cleanup_in_progress = False
+        self._cleanup_lock = threading.Lock()
+        self.threshold_manager = ThresholdManager(shared_state)
+        self.injection_threshold = self.threshold_manager.injection_threshold
+
+    def refresh_injection_threshold(self) -> float:
+        self.injection_threshold = self.threshold_manager.refresh()
+        return self.injection_threshold
+
+    def prepare_selection(self, *_changed) -> None:
+        return None
+
+    def on_champion_locked(self, champion_name: str, champion_id: int = None, owned_skin_ids: set = None) -> None:
+        self.current_champion = champion_name
+
+    def update_skin(self, skin_name: str) -> None:
+        self.last_skin_name = skin_name
+
+    def on_loadout_countdown(self, seconds_remaining: int) -> None:
+        return None
+
+    def inject_skin_immediately(self, skin_name: str, stop_callback=None, chroma_id: int = None, champion_id: int = None) -> bool:
+        log.info("[ISOLATION] WAD backend disabled; skipping inject_skin_immediately(%s)", skin_name)
+        return False
+
+    def inject_party_skins_only(self, stop_callback=None) -> bool:
+        log.info("[ISOLATION] WAD backend disabled; skipping inject_party_skins_only")
+        return False
+
+    def inject_skin_for_testing(self, skin_name: str) -> bool:
+        return False
+
+    def clean_system(self) -> bool:
+        return True
+
+    def initialize_when_ready(self) -> None:
+        log.info("[ISOLATION] WAD backend disabled; skipping injection initialization")
+
+    @property
+    def last_injected_skin(self) -> Optional[str]:
+        return self.last_skin_name
+
+    def stop_injection(self) -> None:
+        return None
+
+    def watch_game_exit(self) -> None:
+        return None
+
+    def restore_game_files(self) -> None:
+        return None
+
+    def stop_injection_by_user(self) -> None:
+        return None
+
+    def shutdown(self) -> None:
+        return None

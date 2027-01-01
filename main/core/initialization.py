@@ -10,13 +10,13 @@ from typing import Optional, Tuple
 
 from lcu import LCU, LCUSkinScraper
 from state import SharedState, AppStatus
-from injection import InjectionManager
+from injection import InjectionManager, NoOpInjectionManager
 from injection.game.game_monitor import resume_orphaned_game
 from injection.mods.storage import ModStorageService
 from utils.core.logging import get_log_file, get_logger, log_success
 from utils.system.admin_utils import ensure_admin_rights
 from utils.threading.thread_manager import create_daemon_thread
-from config import APP_VERSION, set_config_option
+from config import APP_VERSION, ROSE_DISABLE_WAD_BACKEND, set_config_option
 
 log = get_logger()
 
@@ -34,10 +34,11 @@ def initialize_core_components(args, injection_threshold: Optional[float] = None
     ensure_admin_rights()
 
     # Ensure mods directory layout exists early (and clean unknown root categories)
-    try:
-        ModStorageService()
-    except Exception as exc:  # noqa: BLE001
-        log.warning("Failed to initialize mods storage directories: %s", exc)
+    if not ROSE_DISABLE_WAD_BACKEND:
+        try:
+            ModStorageService()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Failed to initialize mods storage directories: %s", exc)
     
     # Initialize core components with error handling
     try:
@@ -77,10 +78,17 @@ def initialize_core_components(args, injection_threshold: Optional[float] = None
     
     # Initialize injection manager with database (lazy initialization)
     try:
-        log.info("Initializing injection manager...")
-        injection_manager = InjectionManager(shared_state=state)
-        # Listing processes takes seconds on Windows: keep it off the startup path
-        create_daemon_thread(resume_orphaned_game, "OrphanedGameCheck").start()
+        if ROSE_DISABLE_WAD_BACKEND:
+            log.warning(
+                "[ISOLATION] ROSE_DISABLE_WAD_BACKEND=1: WAD backend disabled (NoOpInjectionManager active). "
+                "Verify League game files are clean/unpatched before testing."
+            )
+            injection_manager = NoOpInjectionManager(shared_state=state)
+        else:
+            log.info("Initializing injection manager...")
+            injection_manager = InjectionManager(shared_state=state)
+            # Listing processes takes seconds on Windows: keep it off the startup path
+            create_daemon_thread(resume_orphaned_game, "OrphanedGameCheck").start()
         if injection_threshold is not None:
             from config import clamp_injection_threshold
             injection_threshold = clamp_injection_threshold(injection_threshold)

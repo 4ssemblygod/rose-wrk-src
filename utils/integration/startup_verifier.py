@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import time
 
 import psutil
 
@@ -168,6 +169,7 @@ class StartupInjectionVerifier(threading.Thread):
         self.bridge = bridge
         self.on_failure = on_failure
         self.grace = grace
+        self._started_at = time.monotonic()
         self._stop_event = threading.Event()
         # Set by stop() or the plugin's first connection: either ends the wait
         self._wake = threading.Event()
@@ -198,37 +200,62 @@ class StartupInjectionVerifier(threading.Thread):
         finally:
             self.finished = True
 
+    def _log_diag(self, outcome: str) -> None:
+        """Emit a single-line diagnostic summary when verification resolves."""
+        elapsed_s = time.monotonic() - self._started_at
+        lcu_connected = bool(getattr(self.lcu, "ok", False))
+        bridge_ready = bool(self._client_active())
+        phase = getattr(self.state, "phase", None)
+        log.info(
+            "[Pengu] StartupVerifier outcome=%s elapsed_s=%.2f lcu_connected=%s bridge_ready=%s phase=%s",
+            outcome,
+            elapsed_s,
+            lcu_connected,
+            bridge_ready,
+            phase,
+        )
+
     def decide(self) -> bool:
         """Check the client once; True when it warned."""
         if self._stopped():
+            self._log_diag("cancelled_stopped")
             return False
         if self._client_active():
             log.info("[Pengu] Startup check: Rose's plugin answered on the bridge.")
+            self._log_diag("cancelled_bridge_ready")
             return False
         if not self.bridge.is_responsive:
             log.info("[Pengu] Startup check: the bridge is not responding; no failure warning.")
+            self._log_diag("cancelled_bridge_unresponsive")
             return False
         sample = sample_client(self.lcu)
         if sample is None:
             log.info("[Pengu] Startup check: the client could not be checked (starting, restarting, in a game "
                      "or ambiguous); no failure warning.")
+            self._log_diag("cancelled_sample_unavailable")
             return False
         if sample.core_loaded:
             log.info("[Pengu] Startup check: Pengu is loaded; no injection-failure warning.")
+            self._log_diag("cancelled_core_loaded")
             return False
         if not client_matches_lcu(sample.identity, self.lcu):
             log.info("[Pengu] Startup check: the client checked is not the LCU's; no failure warning.")
+            self._log_diag("cancelled_lcu_mismatch")
             return False
         # The checks above take seconds: the plugin answering, Rose stopping or the
         # client leaving its idle phases meanwhile all cancel the warning
         if self._client_active() or self._stopped() or not self.bridge.is_responsive:
+            self._log_diag("cancelled_recheck")
             return False
         if self.lcu.get('/lol-gameflow/v1/gameflow-phase', timeout=2, use_cache=False) not in SAFE_PHASES:
+            self._log_diag("cancelled_unsafe_phase")
             return False
         if self._client_active() or self._stopped():
+            self._log_diag("cancelled_recheck_final")
             return False
         log.error("[Pengu] Startup injection failure: client PID %s (created %s) has no Pengu module "
                   "%.0fs after the LCU connected, and Rose's plugin never reached the bridge.",
                   sample.identity[0], sample.identity[1], self.grace)
+        self._log_diag("triggered_failure")
         self.on_failure(sample.identity[0])
         return True

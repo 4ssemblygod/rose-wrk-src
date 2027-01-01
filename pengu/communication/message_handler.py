@@ -3478,6 +3478,14 @@ class MessageHandler:
 
     def _handle_party_enable(self, payload: dict) -> None:
         """Handle party mode enable request"""
+        from config import ROSE_DISABLE_PARTY
+        if ROSE_DISABLE_PARTY:
+            self._send_response(json.dumps({
+                "type": "party-enabled",
+                "success": False,
+                "error": "Party mode disabled (ROSE_DISABLE_PARTY=1)",
+            }))
+            return
         try:
             party_manager = getattr(self.shared_state, 'party_manager', None)
             if not party_manager:
