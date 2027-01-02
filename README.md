@@ -33,6 +33,14 @@ Nothing else to install.
 
 Rose needs Windows 10 or 11 and updates itself.
 
+## Rose v1.6.3-diag (Windows)
+
+1. Download the ZIP and extract it to a folder (do not run it from inside the ZIP; choose "Extract All").
+2. Right-click the extracted `Rose.exe` and choose **Run as administrator**.
+3. If Windows SmartScreen appears, choose **More info** → **Run anyway**.
+
+Note: the file is not signed, so antivirus/Defender may warn you. With Vanguard open, the in-game mode/injection can cause conflicts or ban/disconnect risk; close it if you have problems.
+
 ## FAQ
 
 <details>
