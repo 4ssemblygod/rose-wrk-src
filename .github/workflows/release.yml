@@ -1,0 +1,83 @@
+name: Release (draft)
+
+# Draft workflow: builds the Windows exe on every v* tag, packs it as a ZIP
+# and publishes it as a GitHub Release asset.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (used only for manual runs)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  PYTHONUTF8: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  build-windows:
+    name: Windows build + ZIP + Release asset
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Write party relay config from secret
+        env:
+          PARTY_RELAY_URL: ${{ secrets.PARTY_RELAY_URL }}
+        shell: pwsh
+        run: |
+          if (-not $env:PARTY_RELAY_URL) { Write-Host "::error::Missing secret PARTY_RELAY_URL"; exit 1 }
+          'RELAY_URL = "' + $env:PARTY_RELAY_URL + '"' | Set-Content -Encoding utf8 party/network/relay_config.py
+
+      - name: Build Rose (Pengu Loader + PyInstaller)
+        run: python scripts/build_pyinstaller.py
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/Rose/Rose.exe)) { Write-Host "::error::dist/Rose/Rose.exe missing"; exit 1 }
+          Get-ChildItem dist/Rose | Select-Object Name, Length
+
+      - name: Pack ZIP
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.tag || github.ref_name }}"
+          $zip = "dist/Rose-$version-win64.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path dist/Rose -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "SHA256 ($zip) = $hash" | Tee-Object -FilePath dist/SHA256SUMS.txt -Append
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Create or update Release and upload asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $zip = "dist/Rose-$tag-win64.zip"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag $zip --title "Rose $tag" --notes "Windows build $tag. Verify with dist/SHA256SUMS.txt." --latest=false
+          } else {
+            gh release upload $tag $zip --clobber
+          }
